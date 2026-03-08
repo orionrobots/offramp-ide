@@ -191,6 +191,17 @@ cython_debug/
 # Ruff stuff:
 .ruff_cache/
 
+# PyInstaller build output
+dist/
+build/
+
+# DMG staging directory
+dmg_staging/
+
+# offramp-ide release artefacts
+offramp-ide-linux.tar.gz
+offramp-ide-macos.dmg
+
 # PyPI configuration file
 .pypirc
 

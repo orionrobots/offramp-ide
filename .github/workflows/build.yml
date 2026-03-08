@@ -1,0 +1,89 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux
+          - os: windows-latest
+            target: windows
+          - os: macos-latest
+            target: macos
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      # ── Linux ──────────────────────────────────────────────────────────
+      - name: Build (Linux – tarball)
+        if: runner.os == 'Linux'
+        run: |
+          uv run pyinstaller --onefile --name offramp-ide \
+            src/offramp_ide/__main__.py
+          tar -czf offramp-ide-linux.tar.gz -C dist offramp-ide
+
+      - name: Upload artifact (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: offramp-ide-linux
+          path: offramp-ide-linux.tar.gz
+
+      # ── Windows ────────────────────────────────────────────────────────
+      - name: Build (Windows – self-extracting exe)
+        if: runner.os == 'Windows'
+        run: >
+          uv run pyinstaller --onefile --name offramp-ide
+          src/offramp_ide/__main__.py
+
+      - name: Upload artifact (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: offramp-ide-windows
+          path: dist/offramp-ide.exe
+
+      # ── macOS ──────────────────────────────────────────────────────────
+      - name: Build (macOS – DMG)
+        if: runner.os == 'macOS'
+        run: |
+          uv run pyinstaller --onefile --name offramp-ide \
+            src/offramp_ide/__main__.py
+          mkdir -p dmg_staging
+          cp dist/offramp-ide dmg_staging/
+          hdiutil create \
+            -volname "offramp-ide" \
+            -srcfolder dmg_staging \
+            -ov -format UDZO \
+            offramp-ide-macos.dmg
+
+      - name: Upload artifact (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: offramp-ide-macos
+          path: offramp-ide-macos.dmg
