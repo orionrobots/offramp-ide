@@ -53,89 +53,14 @@ jobs:
           git push origin main
           git push origin "v${{ steps.bump.outputs.version }}"
 
-  # ── 2. Build cross-platform artefacts ─────────────────────────────────
+  # ── 2. Build cross-platform artefacts (reusable workflow) ─────────────
   build:
     needs: bump-version
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            target: linux
-          - os: windows-latest
-            target: windows
-          - os: macos-latest
-            target: macos
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: "v${{ needs.bump-version.outputs.version }}"
 
-    runs-on: ${{ matrix.os }}
-
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          ref: "v${{ needs.bump-version.outputs.version }}"
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@5a095e7a2014a4212f075830d4f7277575a9d098 # v7.3.1
-
-      - name: Set up Python
-        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
-        with:
-          python-version: "3.12"
-
-      - name: Install dependencies
-        run: uv sync --group dev
-
-      # ── Linux ────────────────────────────────────────────────────────
-      - name: Build (Linux – tarball)
-        if: runner.os == 'Linux'
-        run: |
-          uv run pyinstaller --onefile --name offramp-ide \
-            src/offramp_ide/__main__.py
-          tar -czf offramp-ide-linux.tar.gz -C dist offramp-ide
-
-      - name: Upload artifact (Linux)
-        if: runner.os == 'Linux'
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
-        with:
-          name: offramp-ide-linux
-          path: offramp-ide-linux.tar.gz
-
-      # ── Windows ──────────────────────────────────────────────────────
-      - name: Build (Windows – self-extracting exe)
-        if: runner.os == 'Windows'
-        run: >
-          uv run pyinstaller --onefile --name offramp-ide
-          src/offramp_ide/__main__.py
-
-      - name: Upload artifact (Windows)
-        if: runner.os == 'Windows'
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
-        with:
-          name: offramp-ide-windows
-          path: dist/offramp-ide.exe
-
-      # ── macOS ────────────────────────────────────────────────────────
-      - name: Build (macOS – DMG)
-        if: runner.os == 'macOS'
-        run: |
-          uv run pyinstaller --onefile --name offramp-ide \
-            src/offramp_ide/__main__.py
-          mkdir -p dmg_staging
-          cp dist/offramp-ide dmg_staging/
-          hdiutil create \
-            -volname "offramp-ide" \
-            -srcfolder dmg_staging \
-            -ov -format UDZO \
-            offramp-ide-macos.dmg
-
-      - name: Upload artifact (macOS)
-        if: runner.os == 'macOS'
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
-        with:
-          name: offramp-ide-macos
-          path: offramp-ide-macos.dmg
-
-  # ── 3. Create GitHub Release ──────────────────────────────────────────
+  # ── 3. Validate and publish GitHub Release ────────────────────────────
   release:
     needs: [bump-version, build]
     runs-on: ubuntu-latest
@@ -145,6 +70,19 @@ jobs:
         uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
         with:
           path: artifacts/
+
+      - name: Validate artifacts
+        run: |
+          echo "Validating Linux tarball..."
+          test -s artifacts/offramp-ide-linux/offramp-ide-linux.tar.gz || \
+            { echo "ERROR: Linux tarball missing or empty"; exit 1; }
+          echo "Validating Windows exe..."
+          test -s artifacts/offramp-ide-windows/offramp-ide.exe || \
+            { echo "ERROR: Windows exe missing or empty"; exit 1; }
+          echo "Validating macOS DMG..."
+          test -s artifacts/offramp-ide-macos/offramp-ide-macos.dmg || \
+            { echo "ERROR: macOS DMG missing or empty"; exit 1; }
+          echo "All artifacts present and non-empty."
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@a06a81a03ee405af7f2048a818ed3f03bbf83c7b # v2.5.0
@@ -156,3 +94,4 @@ jobs:
             artifacts/offramp-ide-linux/offramp-ide-linux.tar.gz
             artifacts/offramp-ide-windows/offramp-ide.exe
             artifacts/offramp-ide-macos/offramp-ide-macos.dmg
+

@@ -26,11 +26,5 @@ jobs:
       - name: Install dependencies
         run: uv sync --group dev
 
-      - name: Run ruff (lint)
-        run: uv run ruff check .
-
-      - name: Run ruff (format check)
-        run: uv run ruff format --check .
-
-      - name: Run bandit
-        run: uv run bandit -c pyproject.toml -r src/
+      - name: Run pre-commit (all hooks)
+        run: uv run pre-commit run --all-files
